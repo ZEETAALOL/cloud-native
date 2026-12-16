@@ -22,12 +22,12 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 @Configuration
 public class SecurityConfig {
 
-    // Cadena 1: Actuator, messaging y public sin seguridad (más alta prioridad)
+    // Cadena 1: Actuator, messaging, public y simulate sin seguridad (más alta prioridad)
     @Bean
     @Order(1)
     SecurityFilterChain actuatorSecurity(HttpSecurity http) throws Exception {
         return http
-            .securityMatcher("/actuator/**", "/api/messaging/**", "/public/**")
+            .securityMatcher("/actuator/**", "/api/messaging/**", "/public/**", "/api/orders/simulate", "/api/reports/**")
             .csrf(csrf -> csrf.disable())
             .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
             .build();

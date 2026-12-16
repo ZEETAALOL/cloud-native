@@ -8,6 +8,8 @@ import Products from './pages/Products';
 import Audit from './pages/Audit';
 import Notify from './pages/Notify';
 import CreateOrder from './pages/CreateOrder';
+import KafkaMonitor from './pages/KafkaMonitor';
+import Reports from './pages/Reports';
 import Login from './pages/Login';
 import 'bootstrap/dist/css/bootstrap.min.css';
 
@@ -39,6 +41,8 @@ function App() {
           <Route path="/create-order" element={<CreateOrder />} />
           <Route path="/audit" element={<Audit />} />
           <Route path="/notify" element={<Notify />} />
+          <Route path="/kafka" element={<KafkaMonitor />} />
+          <Route path="/reports" element={<Reports />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </div>

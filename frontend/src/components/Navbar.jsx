@@ -119,6 +119,36 @@ function Navbar() {
                 🔔 Notificaciones
               </Link>
             </li>
+            <li className="nav-item mx-2">
+              <Link 
+                className="nav-link" 
+                to="/kafka"
+                style={{
+                  color: isActive('/kafka') ? '#a78bfa' : '#ffffff',
+                  fontWeight: isActive('/kafka') ? 'bold' : 'normal',
+                  borderBottom: isActive('/kafka') ? '2px solid #7c3aed' : 'none',
+                  paddingBottom: '4px',
+                  transition: 'all 0.3s'
+                }}
+              >
+                🚀 Kafka
+              </Link>
+            </li>
+            <li className="nav-item mx-2">
+              <Link 
+                className="nav-link" 
+                to="/reports"
+                style={{
+                  color: isActive('/reports') ? '#a78bfa' : '#ffffff',
+                  fontWeight: isActive('/reports') ? 'bold' : 'normal',
+                  borderBottom: isActive('/reports') ? '2px solid #7c3aed' : 'none',
+                  paddingBottom: '4px',
+                  transition: 'all 0.3s'
+                }}
+              >
+                📈 Reportes
+              </Link>
+            </li>
             <li className="nav-item mx-3" style={{ 
               color: '#a0a0b0',
               fontSize: '0.9rem',

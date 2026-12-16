@@ -106,3 +106,6 @@ jspm_packages/
 
 # RabbitMQ
 **/rabbitmq-data/
+
+# Archivos tar (imágenes Docker)
+*.tar

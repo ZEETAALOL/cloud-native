@@ -1,214 +1,160 @@
 package cl.duoc.api.controller;
 
-import cl.duoc.api.service.OrderMessagingService;
+import cl.duoc.api.service.KafkaProducerService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
-import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestTemplate;
 
 import java.util.Map;
-import java.util.UUID;
+import java.util.Random;
 
-/**
- * BFF Controller para Orders - Delega al microservicio ms-pedidos360-orders
- * Con Circuit Breaker para tolerancia a fallos
- */
 @RestController
 @RequestMapping("/api/orders")
+@CrossOrigin(origins = "*")
 public class OrderController {
-
-    private static final Logger log = LoggerFactory.getLogger(OrderController.class);
-
-    @Value("${microservices.orders.base-url:http://localhost:8081}")
-    private String ordersBaseUrl;
-
-    @Autowired
-    private OrderMessagingService orderMessagingService;
-
-    private final RestClient restClient;
-
-    public OrderController() {
-        this.restClient = RestClient.builder().build();
+    
+    private static final Logger logger = LoggerFactory.getLogger(OrderController.class);
+    private final KafkaProducerService kafkaProducerService;
+    private final RestTemplate restTemplate;
+    private final Random random = new Random();
+    
+    @Value("${services.orders.url:http://orders-service:8081}")
+    private String ordersServiceUrl;
+    
+    public OrderController(KafkaProducerService kafkaProducerService, RestTemplate restTemplate) {
+        this.kafkaProducerService = kafkaProducerService;
+        this.restTemplate = restTemplate;
     }
-
+    
     /**
-     * POST /api/orders - Crear pedido Y PUBLICAR A RABBITMQ
+     * POST /api/orders - Delegar creación de pedido al microservicio Orders
      */
     @PostMapping
-    public ResponseEntity<?> createOrder(
-            @RequestBody Map<String, Object> request,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: POST /api/orders - Creando pedido");
-        
+    public ResponseEntity<?> createOrder(@RequestBody Map<String, Object> request) {
         try {
-            // Generar ID de pedido
-            String orderId = "ORD-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
-            String customerEmail = (String) request.getOrDefault("customerEmail", "cliente@example.com");
-            Object totalObj = request.get("total");
-            double total = 0.0;
+            logger.info("🛒 BFF: Delegando creación de pedido al microservicio Orders");
             
-            if (totalObj instanceof Number) {
-                total = ((Number) totalObj).doubleValue();
-            } else if (totalObj instanceof String) {
-                try {
-                    total = Double.parseDouble((String) totalObj);
-                } catch (NumberFormatException e) {
-                    total = 0.0;
-                }
-            }
+            HttpHeaders headers = new HttpHeaders();
+            headers.setContentType(MediaType.APPLICATION_JSON);
+            HttpEntity<Map<String, Object>> entity = new HttpEntity<>(request, headers);
             
-            // Publicar a las 3 colas de RabbitMQ
-            orderMessagingService.publishOrderCreated(orderId, customerEmail, total);
+            ResponseEntity<Map> response = restTemplate.exchange(
+                ordersServiceUrl + "/api/orders",
+                HttpMethod.POST,
+                entity,
+                Map.class
+            );
             
-            // Responder inmediatamente (asíncrono)
+            logger.info("✅ Pedido creado exitosamente: {}", response.getBody());
+            return ResponseEntity.status(response.getStatusCode()).body(response.getBody());
+            
+        } catch (Exception e) {
+            logger.error("❌ Error delegando creación de pedido: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError()
+                .body(Map.of("error", "Error al crear pedido: " + e.getMessage()));
+        }
+    }
+    
+    /**
+     * GET /api/orders/{id} - Delegar consulta de pedido al microservicio Orders
+     */
+    @GetMapping("/{id}")
+    public ResponseEntity<?> getOrderById(@PathVariable Long id) {
+        try {
+            logger.info("📋 BFF: Obteniendo pedido {} del microservicio Orders", id);
+            
+            ResponseEntity<Map> response = restTemplate.exchange(
+                ordersServiceUrl + "/api/orders/" + id,
+                HttpMethod.GET,
+                null,
+                Map.class
+            );
+            
+            return ResponseEntity.status(response.getStatusCode()).body(response.getBody());
+            
+        } catch (Exception e) {
+            logger.error("❌ Error obteniendo pedido {}: {}", id, e.getMessage());
+            return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(Map.of("error", "Pedido no encontrado"));
+        }
+    }
+    
+    /**
+     * GET /api/orders - Delegar listado de pedidos al microservicio Orders
+     */
+    @GetMapping
+    public ResponseEntity<?> getAllOrders() {
+        try {
+            logger.info("📋 BFF: Obteniendo todos los pedidos del microservicio Orders");
+            
+            ResponseEntity<Object> response = restTemplate.exchange(
+                ordersServiceUrl + "/api/orders",
+                HttpMethod.GET,
+                null,
+                Object.class
+            );
+            
+            return ResponseEntity.status(response.getStatusCode()).body(response.getBody());
+            
+        } catch (Exception e) {
+            logger.error("❌ Error obteniendo pedidos: {}", e.getMessage());
+            return ResponseEntity.internalServerError()
+                .body(Map.of("error", "Error al obtener pedidos"));
+        }
+    }
+    
+    @PostMapping("/simulate")
+    public ResponseEntity<Map<String, Object>> simulateOrder(@RequestBody Map<String, Object> request) {
+        try {
+            Long orderId = random.nextLong(1000, 9999);
+            String customerName = (String) request.getOrDefault("customerName", "Cliente Demo");
+            String productName = (String) request.getOrDefault("productName", "Producto Demo");
+            Integer quantity = (Integer) request.getOrDefault("quantity", 1);
+            Number totalAmountNum = (Number) request.getOrDefault("totalAmount", 50000.0);
+            Double totalAmount = totalAmountNum.doubleValue();
+            
+            logger.info("🛒 Simulando creación de pedido: orderId={}, customer={}", orderId, customerName);
+            
+            // Publicar evento ORDER_CREATED
+            kafkaProducerService.publishOrderCreated(orderId, customerName, totalAmount, productName, quantity);
+            
             return ResponseEntity.ok(Map.of(
-                "success", true,
-                "message", "Pedido creado y enviado a procesamiento",
                 "orderId", orderId,
-                "status", "PROCESSING"
+                "customerName", customerName,
+                "productName", productName,
+                "quantity", quantity,
+                "totalAmount", totalAmount,
+                "status", "PENDING",
+                "message", "Pedido creado y evento publicado a Kafka"
             ));
             
         } catch (Exception e) {
-            log.error("Error creando pedido", e);
-            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
-                .body(Map.of("success", false, "message", "Error al crear pedido"));
+            logger.error("Error simulando pedido: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError()
+                .body(Map.of("error", e.getMessage()));
         }
     }
-
-    /**
-     * GET /api/orders/{id} - Obtener pedido por ID
-     */
-    @GetMapping("/{id}")
-    public ResponseEntity<?> getOrderById(
-            @PathVariable Long id,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: GET /api/orders/{}", id);
-        
+    
+    @PostMapping("/{orderId}/complete")
+    public ResponseEntity<Map<String, Object>> completeOrder(@PathVariable Long orderId) {
         try {
-            return restClient.get()
-                .uri(ordersBaseUrl + "/api/orders/" + id)
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .toEntity(Object.class);
-        } catch (Exception e) {
-            log.error("Error obteniendo pedido {}", id, e);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("Servicio de pedidos no disponible");
-        }
-    }
-
-    /**
-     * GET /api/orders - Listar/filtrar pedidos
-     */
-    @GetMapping
-    public ResponseEntity<?> getOrders(
-            @RequestParam(required = false) String status,
-            @RequestParam(required = false) String from,
-            @RequestParam(required = false) String to,
-            @RequestParam(required = false) String customerId,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: GET /api/orders - Filtrando: status={}, from={}, to={}, customerId={}", 
-            status, from, to, customerId);
-        
-        try {
-            StringBuilder uriBuilder = new StringBuilder(ordersBaseUrl + "/api/orders?");
-            if (status != null) uriBuilder.append("status=").append(status).append("&");
-            if (from != null) uriBuilder.append("from=").append(from).append("&");
-            if (to != null) uriBuilder.append("to=").append(to).append("&");
-            if (customerId != null) uriBuilder.append("customerId=").append(customerId).append("&");
+            logger.info("✅ Completando pedido: orderId={}", orderId);
             
-            return restClient.get()
-                .uri(uriBuilder.toString())
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .toEntity(Object.class);
-        } catch (Exception e) {
-            log.error("Error obteniendo pedidos", e);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("Servicio de pedidos no disponible");
-        }
-    }
-
-    /**
-     * PUT /api/orders/{id}/status - Cambiar estado del pedido
-     */
-    @PutMapping("/{id}/status")
-    public ResponseEntity<?> updateOrderStatus(
-            @PathVariable Long id,
-            @RequestBody Object request,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: PUT /api/orders/{}/status", id);
-        
-        try {
-            return restClient.put()
-                .uri(ordersBaseUrl + "/api/orders/" + id + "/status")
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .contentType(MediaType.APPLICATION_JSON)
-                .body(request)
-                .retrieve()
-                .toEntity(Object.class);
-        } catch (Exception e) {
-            log.error("Error actualizando estado del pedido {}", id, e);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("Servicio de pedidos no disponible");
-        }
-    }
-
-    /**
-     * DELETE /api/orders/{id} - Cancelar pedido
-     */
-    @DeleteMapping("/{id}")
-    public ResponseEntity<?> cancelOrder(
-            @PathVariable Long id,
-            @RequestParam(required = false) String reason,
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: DELETE /api/orders/{}", id);
-        
-        try {
-            String uri = ordersBaseUrl + "/api/orders/" + id;
-            if (reason != null) {
-                uri += "?reason=" + reason;
-            }
+            kafkaProducerService.publishOrderCompleted(orderId, "Cliente Demo", 50000.0, "Producto Demo", 1);
             
-            return restClient.delete()
-                .uri(uri)
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .toEntity(Object.class);
+            return ResponseEntity.ok(Map.of(
+                "orderId", orderId,
+                "status", "COMPLETED",
+                "message", "Pedido completado y evento publicado a Kafka"
+            ));
+            
         } catch (Exception e) {
-            log.error("Error cancelando pedido {}", id, e);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("Servicio de pedidos no disponible");
-        }
-    }
-
-    /**
-     * GET /api/orders/stats - Estadísticas de pedidos
-     */
-    @GetMapping("/stats")
-    public ResponseEntity<?> getStats(
-            @RequestHeader(value = "Authorization", required = false) String authHeader) {
-        
-        log.info("BFF: GET /api/orders/stats");
-        
-        try {
-            return restClient.get()
-                .uri(ordersBaseUrl + "/api/orders/stats")
-                .header(HttpHeaders.AUTHORIZATION, authHeader)
-                .retrieve()
-                .toEntity(Object.class);
-        } catch (Exception e) {
-            log.error("Error obteniendo estadísticas de pedidos", e);
-            return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
-                .body("Servicio de pedidos no disponible");
+            logger.error("Error completando pedido: {}", e.getMessage(), e);
+            return ResponseEntity.internalServerError()
+                .body(Map.of("error", e.getMessage()));
         }
     }
 }

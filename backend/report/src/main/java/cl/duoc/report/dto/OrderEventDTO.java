@@ -1,0 +1,19 @@
+package cl.duoc.report.dto;
+
+import lombok.AllArgsConstructor;
+import lombok.Data;
+import lombok.NoArgsConstructor;
+
+@Data
+@NoArgsConstructor
+@AllArgsConstructor
+public class OrderEventDTO {
+    private Long orderId;
+    private String customerName;
+    private String status; // PENDING, PROCESSING, COMPLETED, CANCELLED
+    private Double totalAmount;
+    private String productName;
+    private Integer quantity;
+    private String timestamp;
+    private String eventType; // ORDER_CREATED, ORDER_UPDATED, ORDER_COMPLETED
+}

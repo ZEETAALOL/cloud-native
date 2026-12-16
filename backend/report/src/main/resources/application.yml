@@ -1,9 +1,20 @@
 server:
-  port: 8085
+  port: 8087
 
 spring:
   application:
     name: report-service
+  
+  kafka:
+    bootstrap-servers: 54.227.95.175:9092
+    consumer:
+      group-id: report-service-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: true
+      properties:
+        spring.json.trusted.packages: "*"
 
 management:
   endpoints:
@@ -17,3 +28,4 @@ management:
 logging:
   level:
     cl.duoc.report: INFO
+    org.apache.kafka: WARN

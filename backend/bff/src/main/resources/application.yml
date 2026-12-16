@@ -4,13 +4,13 @@ server:
 spring:
   application:
     name: ms-pedidos360-bff
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${ENTRA_ISSUER_URI}
-          audiences:
-            - ${ENTRA_API_CLIENT_ID}
+#  security:
+#    oauth2:
+#      resourceserver:
+#        jwt:
+#          issuer-uri: ${ENTRA_ISSUER_URI}
+#          audiences:
+#            - ${ENTRA_API_CLIENT_ID}
   rabbitmq:
     host: ${SPRING_RABBITMQ_HOST:localhost}
     port: ${SPRING_RABBITMQ_PORT:5672}
@@ -25,6 +25,17 @@ spring:
         initial-interval: 1000
         max-interval: 30000
         multiplier: 2.0
+  
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:98.94.32.6:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        linger.ms: 10
+        batch.size: 16384
 
 microservices:
   clientes:
@@ -37,6 +48,10 @@ microservices:
     base-url: ${MICROSERVICES_REPORT_BASE_URL:http://localhost:8085}
   notify:
     base-url: ${MICROSERVICES_NOTIFY_BASE_URL:http://localhost:8086}
+
+services:
+  orders:
+    url: ${ORDERS_SERVICE_URL:http://54.89.101.45:8081}
 
 logging:
   level:

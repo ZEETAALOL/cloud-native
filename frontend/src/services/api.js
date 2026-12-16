@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { API_ENDPOINTS } from '../config';
+import { API_ENDPOINTS, API_BASE_URL } from '../config';
 
 // Esta variable se inicializará desde el componente App
 let msalInstance = null;
@@ -122,7 +122,13 @@ export const apiService = {
   // Crear pedido
   createOrder: async (orderData) => {
     try {
-      const response = await api.post(API_ENDPOINTS.orders, orderData);
+      // Usar endpoint /simulate que funciona con Kafka
+      const response = await api.post(`${API_BASE_URL}/orders/simulate`, {
+        customerName: orderData.customerName || 'Cliente Demo',
+        productName: orderData.items?.[0]?.productName || 'Producto',
+        quantity: orderData.items?.[0]?.quantity || 1,
+        totalAmount: orderData.items?.reduce((sum, item) => sum + (item.price * item.quantity), 0) || 0
+      });
       return response.data;
     } catch (error) {
       console.error('Error al crear pedido:', error);

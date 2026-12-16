@@ -1,6 +1,7 @@
 package cl.duoc.orders.service;
 
 import cl.duoc.orders.dto.CreateOrderRequest;
+import cl.duoc.orders.dto.OrderEventDTO;
 import cl.duoc.orders.dto.UpdateOrderStatusRequest;
 import cl.duoc.orders.model.Order;
 import cl.duoc.orders.model.OrderStatus;
@@ -21,6 +22,9 @@ public class OrderService {
 
     @Autowired
     private OrderRepository orderRepository;
+    
+    @Autowired
+    private KafkaProducerService kafkaProducerService;
 
     /**
      * Crear un nuevo pedido
@@ -42,7 +46,25 @@ public class OrderService {
         Order saved = orderRepository.save(order);
         log.info("Pedido creado con ID: {}, Total: ${}", saved.getId(), saved.getTotalAmount());
         
-        // TODO: Publicar evento OrderCreated a Kafka
+        // ✅ PUBLICAR EVENTO REAL A KAFKA
+        try {
+            OrderEventDTO event = new OrderEventDTO(
+                saved.getId(),
+                saved.getCustomerId(),
+                saved.getCustomerName(),
+                saved.getCustomerEmail(),
+                saved.getDeliveryAddress(),
+                saved.getTotalAmount(),
+                saved.getStatus(),
+                "ORDER_CREATED",
+                saved.getCreatedBy()
+            );
+            kafkaProducerService.publishOrderCreated(event);
+            log.info("✅ Evento ORDER_CREATED publicado a Kafka para pedido {}", saved.getId());
+        } catch (Exception e) {
+            log.error("❌ Error publicando evento a Kafka (pedido guardado de todas formas): {}", e.getMessage(), e);
+        }
+        
         // TODO: Enviar notificación email a RabbitMQ
         
         return saved;
@@ -92,7 +114,26 @@ public class OrderService {
         Order updated = orderRepository.save(order);
         log.info("Estado actualizado: {} -> {}", oldStatus, updated.getStatus());
 
-        // TODO: Publicar evento de cambio de estado a Kafka
+        // ✅ PUBLICAR EVENTO DE CAMBIO DE ESTADO A KAFKA
+        try {
+            OrderEventDTO event = new OrderEventDTO(
+                updated.getId(),
+                updated.getCustomerId(),
+                updated.getCustomerName(),
+                updated.getCustomerEmail(),
+                updated.getDeliveryAddress(),
+                updated.getTotalAmount(),
+                updated.getStatus(),
+                "ORDER_STATUS_CHANGED",
+                request.getUpdatedBy()
+            );
+            kafkaProducerService.publishOrderStatusChanged(event);
+            log.info("✅ Evento ORDER_STATUS_CHANGED publicado a Kafka para pedido {}: {} -> {}", 
+                    updated.getId(), oldStatus, updated.getStatus());
+        } catch (Exception e) {
+            log.error("❌ Error publicando cambio de estado a Kafka: {}", e.getMessage(), e);
+        }
+        
         // TODO: Si es ACEPTADO, decrementar stock en Catalog
         // TODO: Enviar notificación al cliente
         

@@ -6,7 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.stereotype.Component;
 
-@Component
+//@Component
 public class JwtDebugComponent implements CommandLineRunner {
 
     private static final Logger logger = LoggerFactory.getLogger(JwtDebugComponent.class);
